@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>全球医疗 跟踪</title>
+<script src="https://fastly.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://fastly.jsdelivr.net/npm/hammerjs@2.0.8/hammer.min.js"></script>
+<script src="https://fastly.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
+<style>
+  :root{
+    --blue:#1e6fd9; --orange:#e8732a; --purple:#7c3aed; --green:#16a34a; --red:#dc2626;
+    --bg:#f5f7fa; --card:#ffffff; --ink:#1a2332; --sub:#5b6675; --line:#e6ebf1;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;padding:20px 18px 40px}
+  .wrap{max-width:1180px;margin:0 auto}
+  header h1{font-size:22px;font-weight:700;letter-spacing:.5px}
+  header .sub{color:var(--sub);font-size:13px;margin-top:6px}
+  .stats{display:grid;grid-template-columns:repeat(6,1fr);gap:14px;margin:20px 0}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+  .stat .label{font-size:12px;color:var(--sub);margin-bottom:8px}
+  .stat .val{font-size:20px;font-weight:700}
+  .stat .val.small{font-size:15px}
+  .badge{display:inline-block;padding:6px 12px;border-radius:8px;font-size:14px;font-weight:700}
+  .badge.on{background:#fef2f2;color:var(--red)}
+  .badge.off{background:#f0fdf4;color:var(--green)}
+  .controls{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:18px;display:flex;flex-wrap:wrap;align-items:center;gap:14px}
+  .controls .group{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .controls label{font-size:13px;color:var(--sub)}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .seg button{border:none;background:#fff;padding:7px 14px;font-size:13px;cursor:pointer;color:var(--sub)}
+  .seg button.active{background:var(--blue);color:#fff}
+  input[type="date"],input[type="number"]{border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:13px}
+  button.btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 14px;font-size:13px;cursor:pointer}
+  button.btn.primary{background:var(--blue);color:#fff;border-color:var(--blue)}
+  .charts{display:grid;grid-template-columns:1fr;gap:18px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+  .card h2{font-size:15px;font-weight:600;margin-bottom:4px}
+  .card .note{font-size:12px;color:var(--sub);margin-bottom:12px}
+  .chart-box{position:relative;height:320px}
+  .status-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:18px}
+  .status-box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+  .status-box .label{font-size:12px;color:var(--sub);margin-bottom:8px}
+  .status-box .val{font-size:16px;font-weight:600}
+  .advice{margin-top:14px;background:#fff7ed;border:1px solid #fed7aa;border-radius:12px;padding:16px;font-size:14px;line-height:1.8}
+  .advice b{color:var(--orange)}
+  details.import{margin-top:18px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+  details.import summary{cursor:pointer;font-size:13px;color:var(--sub)}
+  textarea{width:100%;height:120px;margin-top:10px;border:1px solid var(--line);border-radius:8px;padding:10px;font-size:12px;font-family:monospace}
+  .msg{font-size:13px;margin-left:auto;color:var(--sub)}
+  .msg.err{color:var(--red)}
+  @media(max-width:960px){
+    .stats{grid-template-columns:repeat(2,1fr)}
+    .status-grid{grid-template-columns:repeat(2,1fr)}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>000369 广发全球医疗保健指数人民币(QDII)A 净值与 MA250 跟踪</h1>
+    <div class="sub">净值来源：天天基金网单位净值；MA250 = 近 250 个交易日单位净值均线；净值高于均线视为偏高，低于均线视为可定投买入。本页面仅作个人定投参考，不构成投资建议。</div>
+  </header>
+
+  <section class="stats">
+    <div class="stat"><div class="label">净值日期</div><div class="val small" id="stat-date">--</div></div>
+    <div class="stat"><div class="label">单位净值</div><div class="val" style="color:var(--blue)" id="stat-nav">--</div></div>
+    <div class="stat"><div class="label">累计净值</div><div class="val" id="stat-ljjz">--</div></div>
+    <div class="stat"><div class="label">净值 vs MA250</div><div class="val" id="stat-dev">--</div></div>
+    <div class="stat"><div class="label">定投信号</div><div class="val"><span class="badge off" id="stat-signal">--</span></div></div>
+    <div class="stat"><div class="label">交易状态</div><div class="val small" id="stat-status">--</div></div>
+  </section>
+
+  <section class="controls">
+    <div class="group">
+      <label>区间</label>
+      <div class="seg" id="range-seg">
+        <button data-range="1Y">近1年</button>
+        <button data-range="3Y">近3年</button>
+        <button data-range="5Y">近5年</button>
+        <button data-range="10Y">近10年</button>
+        <button data-range="ALL" class="active">全部</button>
+      </div>
+    </div>
+    <div class="group">
+      <label>起</label><input type="date" id="date-start">
+      <label>止</label><input type="date" id="date-end">
+    </div>
+    <div class="group">
+      <label>计划定投金额（元）</label>
+      <input type="number" id="plan-amount" value="500" step="10" style="width:100px">
+    </div>
+    <div class="group">
+      <button class="btn primary" id="btn-refresh">刷新行情</button>
+    </div>
+    <div class="msg" id="msg"></div>
+  </section>
+
+  <section class="charts">
+    <div class="card">
+      <h2>单位净值 与 MA250 均线</h2>
+      <div class="note">蓝线为单位净值，橙虚线为 250 日均线；净值回落至均线下方通常对应中长期相对低位。</div>
+      <div class="chart-box"><canvas id="chart-nav"></canvas></div>
+    </div>
+    <div class="card">
+      <h2>净值相对 MA250 偏离度</h2>
+      <div class="note">偏离度 =（净值 − MA250）÷ MA250；0% 为基准线，数值越低代表净值相对均线越便宜。</div>
+      <div class="chart-box"><canvas id="chart-dev"></canvas></div>
+    </div>
+    <div class="card">
+      <h2>净值回撤曲线</h2>
+      <div class="note">回撤 =（当日净值 − 历史最高净值）÷ 历史最高净值，越负代表回调越深。</div>
+      <div class="chart-box"><canvas id="chart-dd"></canvas></div>
+    </div>
+  </section>
+
+  <section class="status-grid">
+    <div class="status-box"><div class="label">申购状态</div><div class="val" id="st-sgzt">--</div></div>
+    <div class="status-box"><div class="label">赎回状态</div><div class="val" id="st-shzt">--</div></div>
+    <div class="status-box"><div class="label">单日申购上限</div><div class="val" id="st-maxsg">--</div></div>
+    <div class="status-box"><div class="label">起购金额</div><div class="val" id="st-minsg">--</div></div>
+  </section>
+
+  <div class="advice" id="advice">交易状态与当日可定投金额测算将在数据加载后显示。</div>
+
+  <details class="import">
+    <summary>自动取数失败时：在此粘贴 CSV 兜底导入（列：日期,单位净值，每行一条）</summary>
+    <textarea id="csv-box" placeholder="2026-12-02,2.7590&#10;2026-12-03,2.7730"></textarea>
+    <div style="margin-top:10px;display:flex;gap:10px">
+      <button class="btn" id="btn-import">导入 CSV</button>
+      <button class="btn" id="btn-clear">清空兜底数据</button>
+    </div>
+  </details>
+</div>
+
+<script>
+/* ================= 配置 ================= */
+const FUND_CODE = "000369";
+const PINGZHONG = `https://fund.eastmoney.com/pingzhongdata/${FUND_CODE}.js`;
+const STATUS_API = `https://fundmobapi.eastmoney.com/FundMNewApi/FundMNBasicInformation?FCODE=${FUND_CODE}&deviceid=1&plat=Iphone&product=EFund&version=1`;
+const MA_WINDOW = 250;
+const COLOR_NAV = "#1e6fd9", COLOR_MA = "#e8732a", COLOR_DEV = "#7c3aed", COLOR_DD = "#16a34a";
+
+/* ================= 状态 ================= */
+let fullData = [];   // {date, nav, ma250, dev, dd}
+let status = {};     // 交易状态概况（概况接口）
+let fallback = { ljjz:null, sgzt:null, shzt:null, maxsg:null, minsg:null }; // 兜底来源
+let charts = {};
+let currentRange = "ALL";
+const $ = id => document.getElementById(id);
+
+/* ================= 数据获取 ================= */
+// 通过 <script> 标签加载 pingzhongdata（绕开跨域），读取全量历史净值；每次加时间戳避免缓存旧文件
+function loadHistoryByScript(){
+  return new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = `${PINGZHONG}?_=${Date.now()}`;
+    s.onload = () => resolve();
+    s.onerror = () => reject(new Error("净值历史脚本加载失败"));
+    document.head.appendChild(s);
+  });
+}
+
+function parseHistory(){
+  const arr = window.Data_netWorthTrend || [];
+  const rows = arr.map(r => ({
+    date: tsToDate(r.x),
+    nav: parseFloat(r.y)
+  })).filter(r => isFinite(r.nav) && r.nav > 0);
+  rows.sort((a,b) => a.date < b.date ? -1 : 1);
+  buildDerived(rows);
+  // 累计净值兜底：取累计净值序列最新值
+  const ac = window.Data_ACWorthTrend || [];
+  if(ac.length){ fallback.ljjz = parseFloat(ac[ac.length-1][1]); }
+}
+
+// 用概况接口的最新净值补齐/覆盖序列最后一日（概况通常比历史序列更新更快）
+function mergeLatestFromStatus(){
+  if(!status.FSRQ || !isFinite(parseFloat(status.DWJZ)) || !fullData.length) return;
+  const d = status.FSRQ, nav = parseFloat(status.DWJZ);
+  const last = fullData[fullData.length-1];
+  if(d > last.date){ fullData.push({ date:d, nav }); }
+  else if(d === last.date){ last.nav = nav; }
+  buildDerived(fullData);
+}
+
+function tsToDate(ts){
+  const d = new Date(ts);
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+}
+
+async function loadStatus(){
+  const api = `${STATUS_API}&_=${Date.now()}`;
+  // 通道一：fetch（接口已开放 CORS）
+  try{
+    const resp = await fetch(api);
+    if(!resp.ok) throw new Error("HTTP " + resp.status);
+    const json = await resp.json();
+    if(!json.Datas) throw new Error("状态接口返回异常");
+    status = json.Datas;
+    return;
+  }catch(e){ /* 降级 JSONP */ }
+  // 通道二：JSONP script 加载，绕开潜在跨域限制
+  await loadStatusJsonp(api);
+}
+
+// JSONP 方式拉取概况（含申赎状态、单日上限）
+function loadStatusJsonp(api){
+  return new Promise((resolve) => {
+    const cbName = "__statusCb_" + Date.now();
+    const timer = setTimeout(() => { cleanup(); resolve(); }, 6000);
+    function cleanup(){
+      clearTimeout(timer);
+      delete window[cbName];
+      const el = document.getElementById(cbName);
+      if(el) el.remove();
+    }
+    window[cbName] = (json) => {
+      try{ if(json && json.Datas) status = json.Datas; }finally{ cleanup(); resolve(); }
+    };
+    const s = document.createElement("script");
+    s.id = cbName;
+    s.src = `${api}&callback=${cbName}`;
+    s.onerror = () => { cleanup(); resolve(); };
+    document.head.appendChild(s);
+  });
+}
+
+/* 计算派生：MA250、偏离度、回撤 */
+function buildDerived(rows){
+  fullData = rows.map(r => ({ ...r }));
+  let maxNav = -Infinity;
+  fullData.forEach((d,i) => {
+    // MA250 滑动均值
+    const slice = fullData.slice(Math.max(0, i - MA_WINDOW + 1), i + 1);
+    const avg = slice.reduce((a,x)=>a+x.nav,0) / slice.length;
+    d.ma250 = slice.length >= 20 ? avg : null;
+    d.dev = d.ma250 ? (d.nav - d.ma250) / d.ma250 * 100 : null;
+    maxNav = Math.max(maxNav, d.nav);
+    d.dd = (d.nav - maxNav) / maxNav * 100;
+  });
+}
+
+/* ================= 区间筛选 ================= */
+function filtered(){
+  const end = fullData[fullData.length-1]?.date;
+  let start = null;
+  if(currentRange === "1Y")  start = shiftMonths(end, 12);
+  else if(currentRange === "3Y")  start = shiftMonths(end, 36);
+  else if(currentRange === "5Y")  start = shiftMonths(end, 60);
+  else if(currentRange === "10Y") start = shiftMonths(end, 120);
+  const s = $("date-start").value, e = $("date-end").value;
+  return fullData.filter(d =>
+    (!start || d.date >= start) && (!s || d.date >= s) && (!e || d.date <= e)
+  );
+}
+function shiftMonths(dateStr, n){
+  const d = new Date(dateStr); d.setMonth(d.getMonth() - n);
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+}
+
+/* ================= 渲染 ================= */
+function render(){
+  if(!fullData.length) return;
+  const rows = filtered();
+  const labels = rows.map(d => d.date);
+
+  // 顶部统计（取全量最新一条）
+  const last = fullData[fullData.length-1];
+  $("stat-date").textContent = last.date;
+  $("stat-nav").textContent = last.nav.toFixed(4);
+  $("stat-ljjz").textContent = status.LJJZ || (fallback.ljjz != null ? fallback.ljjz.toFixed(4) : "--");
+  $("stat-dev").textContent = last.dev == null ? "--" : last.dev.toFixed(2) + "%";
+  const below = last.dev != null && last.nav <= last.ma250;
+  const badge = $("stat-signal");
+  badge.textContent = below ? "可定投买入" : "偏高·暂不投";
+  badge.className = "badge " + (below ? "off" : "on");
+
+  // 状态文案：概况接口优先，历史净值列表兜底
+  const sgText = status.SGZTMARK || status.SGZT || "--";
+  const shText = status.SHZT || "--";
+  $("stat-status").textContent = sgText;
+
+  // 状态面板
+  $("st-sgzt").textContent = sgText;
+  $("st-shzt").textContent = shText;
+  let maxsgText;
+  if(status.MAXSG && status.MAXSG !== "") maxsgText = `上限 ${status.MAXSG} 元/日`;
+  else if(/限/.test(sgText)) maxsgText = "限额·以公告为准";
+  else if(Object.keys(status).length === 0) maxsgText = "以公告为准";
+  else maxsgText = "无限额";
+  $("st-maxsg").textContent = maxsgText;
+  $("st-minsg").textContent = status.MINSG ? `起购 ${status.MINSG} 元` : "--";
+
+  renderAdvice(below);
+  drawNav(labels, rows);
+  drawDev(labels, rows);
+  drawDD(labels, rows);
+}
+
+function renderAdvice(below){
+  const plan = parseFloat($("plan-amount").value) || 0;
+  const maxsg = parseFloat(status.MAXSG);
+  const sgText = status.SGZTMARK || status.SGZT || "";
+  let html;
+  const sgStop = /暂停|停止/.test(status.SGZT || "");
+  if(sgStop){
+    html = `当前<b>暂停申购</b>，今日无法定投；净值信号仅供观察。`;
+  }else if(!below){
+    html = `净值高于 MA250（偏离 <b>${(fullData[fullData.length-1].dev||0).toFixed(2)}%</b>），按纪律<b>暂不定投</b>，等待净值回落至均线下方。`;
+  }else{
+    let allow = plan;
+    if(isFinite(maxsg) && maxsg > 0) allow = Math.min(plan, maxsg);
+    allow = Math.max(0, allow);
+    const minsg = status.MINSG || 10;
+    html = `净值低于 MA250，满足定投条件。计划定投 ${plan} 元，受单日上限约束，今日实际可投 <b>${allow.toFixed(2)} 元</b>（起购 ${minsg} 元）。`;
+  }
+  $("advice").innerHTML = html;
+}
+
+const commonScales = (yTitle) => ({
+  x: { ticks: { maxTicksLimit: 8, maxRotation: 0 }, grid: { display:false } },
+  y: { title: { display:true, text:yTitle }, grid: { color:"#eef2f6" } }
+});
+
+const zoomOpts = {
+  pan: { enabled:true, mode:"x", modifierKey:null },
+  zoom: { wheel:{ enabled:true, speed:0.08 }, pinch:{ enabled:true }, mode:"x", doubleClick:{ enabled:true } },
+  limits: { x: { min:0 } }
+};
+
+function drawNav(labels, rows){
+  const ctx = $("chart-nav").getContext("2d");
+  if(charts.nav) charts.nav.destroy();
+  charts.nav = new Chart(ctx, {
+    type:"line",
+    data:{ labels, datasets:[
+      { label:"单位净值", data:rows.map(d=>d.nav), borderColor:COLOR_NAV, backgroundColor:COLOR_NAV, borderWidth:2, pointRadius:0, tension:.25 },
+      { label:"MA250", data:rows.map(d=>d.ma250), borderColor:COLOR_MA, borderDash:[6,4], backgroundColor:COLOR_MA, borderWidth:1.5, pointRadius:0, tension:.25 }
+    ]},
+    options:{ responsive:true, maintainAspectRatio:false, animation:false,
+      interaction:{ mode:"index", intersect:false },
+      plugins:{ legend:{ position:"top" }, tooltip:{ callbacks:{ label:c=>` ${c.dataset.label}: ${c.parsed.y.toFixed(4)}` } }, zoom: zoomOpts },
+      scales: commonScales("净值") }
+  });
+}
+
+function drawDev(labels, rows){
+  const ctx = $("chart-dev").getContext("2d");
+  if(charts.dev) charts.dev.destroy();
+  const zeroLine = { id:"zeroLine", afterDraw(chart){
+    const {ctx, chartArea:{left,right}, scales:{y}} = chart;
+    ctx.save(); ctx.strokeStyle="#94a3b8"; ctx.setLineDash([4,4]); ctx.lineWidth=1;
+    const y0=y.getPixelForValue(0);
+    ctx.beginPath(); ctx.moveTo(left,y0); ctx.lineTo(right,y0); ctx.stroke(); ctx.restore();
+  }};
+  charts.dev = new Chart(ctx, {
+    type:"line", plugins:[zeroLine],
+    data:{ labels, datasets:[
+      { label:"偏离度", data:rows.map(d=>d.dev), borderColor:COLOR_DEV, backgroundColor:COLOR_DEV, borderWidth:2, pointRadius:0, tension:.25,
+        fill:{ target:"origin", above:"rgba(124,58,237,.06)", below:"rgba(220,38,38,.10)" } }
+    ]},
+    options:{ responsive:true, maintainAspectRatio:false, animation:false,
+      interaction:{ mode:"index", intersect:false },
+      plugins:{ legend:{ display:false }, tooltip:{ callbacks:{ label:c=>` 相对MA250: ${c.parsed.y==null?'-':c.parsed.y.toFixed(2)+'%'}` } }, zoom: zoomOpts },
+      scales: commonScales("偏离度 %") }
+  });
+}
+
+function drawDD(labels, rows){
+  const ctx = $("chart-dd").getContext("2d");
+  if(charts.dd) charts.dd.destroy();
+  charts.dd = new Chart(ctx, {
+    type:"line",
+    data:{ labels, datasets:[
+      { label:"净值回撤", data:rows.map(d=>d.dd), borderColor:COLOR_DD, backgroundColor:"rgba(22,163,74,.12)", fill:true, borderWidth:1.5, pointRadius:0, tension:.25 }
+    ]},
+    options:{ responsive:true, maintainAspectRatio:false, animation:false,
+      interaction:{ mode:"index", intersect:false },
+      plugins:{ legend:{ position:"top" }, tooltip:{ callbacks:{ label:c=>` 回撤: ${c.parsed.y.toFixed(2)}%` } }, zoom: zoomOpts },
+      scales: commonScales("回撤 %") }
+  });
+}
+
+/* ================= 事件 ================= */
+$("range-seg").addEventListener("click", e => {
+  const btn = e.target.closest("button"); if(!btn) return;
+  document.querySelectorAll("#range-seg button").forEach(b=>b.classList.remove("active"));
+  btn.classList.add("active");
+  currentRange = btn.dataset.range;
+  if(currentRange !== "ALL"){ $("date-start").value=""; $("date-end").value=""; }
+  render();
+});
+["date-start","date-end"].forEach(id => $(id).addEventListener("change", () => {
+  currentRange="ALL";
+  document.querySelectorAll("#range-seg button").forEach(b=>b.classList.toggle("active", b.dataset.range==="ALL"));
+  render();
+}));
+$("plan-amount").addEventListener("input", render);
+$("btn-refresh").addEventListener("click", async () => { await boot(); });
+
+/* 兜底 CSV 导入 */
+$("btn-import").addEventListener("click", () => {
+  const lines = $("csv-box").value.trim().split(/\n+/);
+  const rows = [];
+  for(const line of lines){
+    const p = line.split(/[,，\t]/).map(s=>s.trim());
+    if(p.length < 2) continue;
+    const nav = parseFloat(p[1]);
+    if(isFinite(nav) && nav > 0) rows.push({ date:p[0], nav });
+  }
+  if(!rows.length){ $("msg").textContent="CSV 未解析到有效数据"; $("msg").classList.add("err"); return; }
+  rows.sort((a,b)=>a.date<b.date?-1:1);
+  buildDerived(rows);
+  $("msg").textContent=`已导入兜底数据 ${rows.length} 条（${rows[0].date} ~ ${rows[rows.length-1].date}）`;
+  $("msg").classList.remove("err");
+  render();
+});
+$("btn-clear").addEventListener("click", () => { fullData=[]; Object.values(charts).forEach(c=>c&&c.destroy()); location.reload(); });
+
+/* ================= 启动 ================= */
+async function boot(){
+  $("msg").textContent = "正在拉取净值与交易状态…";
+  $("msg").classList.remove("err");
+  // 历史净值（script 加载）
+  try{ await loadHistoryByScript(); parseHistory(); }
+  catch(e){ $("msg").textContent="净值历史获取失败："+e.message+"，可使用 CSV 兜底导入"; $("msg").classList.add("err"); }
+  // 交易状态（CORS 开放接口）
+  try{ await loadStatus(); }
+  catch(e){ /* 状态接口失败不阻断净值展示 */ }
+  // 用概况最新净值补齐最新一日，避免历史序列滞后
+  mergeLatestFromStatus();
+  if(fullData.length){
+    $("msg").textContent = `数据已更新至 ${fullData[fullData.length-1].date}（共 ${fullData.length} 个交易日）`;
+    $("msg").classList.remove("err");
+  }
+  render();
+}
+
+(async function init(){
+  $("date-end").value = todayStr();
+  await boot();
+})();
+
+function todayStr(){
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+}
+</script>
+</body>
+</html>
+<!-- （注：内容由AI生成） -->
